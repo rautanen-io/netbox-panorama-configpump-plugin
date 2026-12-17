@@ -21,6 +21,7 @@ from requests.exceptions import HTTPError, RequestException, SSLError, Timeout
 from urllib3.exceptions import InsecureRequestWarning
 
 from netbox_panorama_configpump_plugin import config
+from netbox_panorama_configpump_plugin.utils.branching import get_panorama_comment
 from netbox_panorama_configpump_plugin.utils.helpers import (
     extract_matching_xml_by_xpaths,
     extract_strings_from_nested,
@@ -761,7 +762,7 @@ class PanoramaMixin:
     def push(self, panorama_logger: PanoramaLogger) -> bool:
         """Push the configuration to Panorama."""
 
-        netbox_message = f"NetBox change ID: {panorama_logger.change_id}"
+        netbox_message = get_panorama_comment(panorama_logger.change_id)
 
         # In case something weird happens, we try to remove the locks and export the latest config.
         try:

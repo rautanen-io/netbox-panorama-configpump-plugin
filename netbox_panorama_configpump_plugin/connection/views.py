@@ -35,6 +35,10 @@ from netbox_panorama_configpump_plugin.device_config_sync_status.models import (
 from netbox_panorama_configpump_plugin.device_config_sync_status.tables import (
     DeviceConfigSyncStatusTable,
 )
+from netbox_panorama_configpump_plugin.utils.branching import (
+    get_active_branch_id,
+    get_push_block_reason,
+)
 from netbox_panorama_configpump_plugin.utils.helpers import get_return_url
 
 
@@ -110,6 +114,7 @@ class ConnectionPullView(ObjectView):
                 name=f"Pull configurations for {device_config_sync_status.device.name}",
                 user=request.user,
                 device_config_sync_status_id=device_config_sync_status.id,
+                branch_id=get_active_branch_id(),
             )
             device_config_sync_status.sync_job = sync_job
             DeviceConfigSyncStatus.objects.filter(
@@ -144,6 +149,10 @@ class ConnectionPushView(ObjectView):
         form = ConfirmationForm()
         connection = get_object_or_404(Connection, pk=pk)
 
+        if block_reason := get_push_block_reason(connection.devices):
+            messages.error(request, block_reason)
+            return redirect(get_return_url(connection))
+
         if not connection.config_render_ok:
             messages.error(
                 request,
@@ -175,6 +184,10 @@ class ConnectionPushView(ObjectView):
         connection = get_object_or_404(Connection, pk=pk)
         form = ConfirmationForm(request.POST)
 
+        if block_reason := get_push_block_reason(connection.devices):
+            messages.error(request, block_reason)
+            return redirect(get_return_url(connection))
+
         if form.is_valid():
             device_config_sync_statuses = connection.device_config_sync_statuses.all()
             if device_config_sync_statuses.count() == 0:
@@ -193,6 +206,7 @@ class ConnectionPushView(ObjectView):
                     ),
                     user=request.user,
                     device_config_sync_status_id=device_config_sync_status.id,
+                    branch_id=get_active_branch_id(),
                 )
                 device_config_sync_status.sync_job = sync_job
                 DeviceConfigSyncStatus.objects.filter(
