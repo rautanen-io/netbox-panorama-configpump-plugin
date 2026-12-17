@@ -40,6 +40,17 @@ def get_active_branch() -> Any | None:
     return active_branch.get()
 
 
+def branching_installed() -> bool:
+    """Return True if netbox-branching is installed."""
+
+    try:
+        # pylint: disable=import-outside-toplevel,unused-import
+        import netbox_branching  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def get_active_branch_id() -> int | None:
     """Return the primary key of the active Branch, or None."""
 
@@ -148,4 +159,26 @@ def get_push_block_reason(devices: Iterable[Device]) -> str | None:
         f"Cannot push from branch '{branch}': {names} in main. From a branch, only "
         "devices created in the branch, or with one of these statuses in main, can be "
         f"pushed: {allowed}."
+    )
+
+
+def get_branch_change_reason(page_branch_id: str | None) -> str | None:
+    """
+    Return why a push confirmed on a page opened in a different branch must be
+    refused, or None if the active branch has not changed since the page was opened.
+
+    page_branch_id is the branch ID the confirmation page was rendered with ("" for
+    main). The active branch is stored in a cookie shared by all browser tabs, so it
+    can change between opening the page and submitting it.
+    """
+
+    branch = get_active_branch()
+    current_id = str(branch.pk) if branch else ""
+    if (page_branch_id or "") == current_id:
+        return None
+
+    now = f"branch '{branch}'" if branch else "main"
+    return (
+        "The active branch changed after this page was opened. You are now working "
+        f"in {now}. Review the page again before pushing."
     )

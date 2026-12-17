@@ -79,10 +79,17 @@
               {% endif %}
             </div>
           {% endif %}
+          {% if branching_installed %}
+            <p class="mb-0 mt-3">
+              Pushing from:
+              {% if push_branch %}branch <strong>{{ push_branch }}</strong>{% else %}<strong>main</strong>{% endif %}
+            </p>
+          {% endif %}
         </div>
 
         <form method="post" class="mt-4">
           {% csrf_token %}
+          <input type="hidden" name="push_branch_id" value="{% if push_branch %}{{ push_branch.pk }}{% endif %}">
           {% render_form form %}
 
           <div class="d-flex justify-content-between mt-4">
