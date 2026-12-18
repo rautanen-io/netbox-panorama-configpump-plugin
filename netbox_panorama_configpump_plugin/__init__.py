@@ -37,6 +37,9 @@ class PanoramaConfigPumpConfig(PluginConfig):
         "commit_poll_attempts": 30,
         "commit_poll_interval": 3,  # seconds
         "top_level_menu": False,
+        # Device statuses (as stored in main) that may still be pushed from a branch.
+        # Only used when netbox-branching is installed.
+        "branch_push_allowed_statuses": ["planned", "staged"],
     }
 
     # pylint: disable=import-outside-toplevel,unused-import

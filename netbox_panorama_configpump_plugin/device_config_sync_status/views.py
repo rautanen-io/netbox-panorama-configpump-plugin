@@ -40,6 +40,13 @@ from netbox_panorama_configpump_plugin.device_config_sync_status.models import (
 from netbox_panorama_configpump_plugin.device_config_sync_status.tables import (
     DeviceConfigSyncStatusTable,
 )
+from netbox_panorama_configpump_plugin.utils.branching import (
+    branching_installed,
+    get_active_branch,
+    get_active_branch_id,
+    get_branch_change_reason,
+    get_push_block_reason,
+)
 from netbox_panorama_configpump_plugin.utils.helpers import (
     extract_matching_xml_by_xpaths,
     get_return_url,
@@ -95,6 +102,7 @@ class DeviceConfigPullView(ObjectView):
             name=f"Pull configurations for {device_config_sync_status.device.name}",
             user=request.user,
             device_config_sync_status_id=device_config_sync_status.id,
+            branch_id=get_active_branch_id(),
         )
         device_config_sync_status.sync_job = sync_job
         DeviceConfigSyncStatus.objects.filter(pk=device_config_sync_status.pk).update(
@@ -125,6 +133,10 @@ class DeviceConfigPushView(ObjectView):
         form = ConfirmationForm()
         device_config_sync_status = get_object_or_404(DeviceConfigSyncStatus, pk=pk)
 
+        if block_reason := get_push_block_reason([device_config_sync_status.device]):
+            messages.error(request, block_reason)
+            return redirect(get_return_url(device_config_sync_status.connection))
+
         if not device_config_sync_status.config_render_ok:
             messages.error(
                 request,
@@ -145,13 +157,25 @@ class DeviceConfigPushView(ObjectView):
                 "object": device_config_sync_status,
                 "device": device_config_sync_status.device,
                 "connection": device_config_sync_status.connection,
+                "branching_installed": branching_installed(),
+                "push_branch": get_active_branch(),
             },
         )
 
     def post(self, request: HttpRequest, pk: int) -> HttpResponse:
         """Handle the push configuration request."""
+        if change_reason := get_branch_change_reason(
+            request.POST.get("push_branch_id")
+        ):
+            messages.error(request, change_reason)
+            return redirect(request.path)
+
         device_config_sync_status = get_object_or_404(DeviceConfigSyncStatus, pk=pk)
         form = ConfirmationForm(request.POST)
+
+        if block_reason := get_push_block_reason([device_config_sync_status.device]):
+            messages.error(request, block_reason)
+            return redirect(get_return_url(device_config_sync_status.connection))
 
         if form.is_valid():
 
@@ -163,6 +187,7 @@ class DeviceConfigPushView(ObjectView):
                 ),
                 user=request.user,
                 device_config_sync_status_id=device_config_sync_status.id,
+                branch_id=get_active_branch_id(),
             )
             device_config_sync_status.sync_job = sync_job
             DeviceConfigSyncStatus.objects.filter(

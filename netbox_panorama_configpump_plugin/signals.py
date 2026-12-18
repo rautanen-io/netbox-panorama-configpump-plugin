@@ -23,17 +23,21 @@ from netbox_panorama_configpump_plugin.device_config_sync_status.jobs import (
 from netbox_panorama_configpump_plugin.device_config_sync_status.models import (
     DeviceConfigSyncStatus,
 )
+from netbox_panorama_configpump_plugin.utils.branching import get_active_branch_id
 
 
 def _enqueue_device_config_sync_status_recompute_jobs(
     device_config_sync_statuses: list[DeviceConfigSyncStatus],
 ) -> None:
+    # The rows were looked up in the active branch (if any), so recompute them there.
+    branch_id = get_active_branch_id()
     for device_config_sync_status in device_config_sync_statuses:
         # pylint: disable=line-too-long
         RecomputeDeviceConfigSyncStatusJobRunner.enqueue(
             instance=device_config_sync_status,
             name=f"Recompute config sync status for {device_config_sync_status.device.name}",
             device_config_sync_status_id=device_config_sync_status.id,
+            branch_id=branch_id,
         )
 
 

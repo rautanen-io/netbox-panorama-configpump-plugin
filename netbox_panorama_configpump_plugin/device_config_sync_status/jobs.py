@@ -15,6 +15,11 @@ from netbox_panorama_configpump_plugin.device_config_sync_status.panorama import
     PanoramaLogger,
     Status,
 )
+from netbox_panorama_configpump_plugin.utils.branching import (
+    BranchUnavailableError,
+    branch_context,
+    get_push_block_reason,
+)
 
 # pylint: disable=line-too-long
 
@@ -78,7 +83,11 @@ class PushAndPullDeviceConfigJobRunner(JobRunner):
 
         name = "Push and Pull Configuration to Panorama"
 
-    def run(self, *args: Any, **kwargs: Any) -> None:
+    def run(self, *args: Any, branch_id: int | None = None, **kwargs: Any) -> None:
+        with branch_context(branch_id):
+            self._push_and_pull(**kwargs)
+
+    def _push_and_pull(self, **kwargs: Any) -> None:
 
         panorama_logger = PanoramaLogger()
 
@@ -88,6 +97,13 @@ class PushAndPullDeviceConfigJobRunner(JobRunner):
         if not device_config_sync_status:
             self.job.data = panorama_logger.to_sanitized_dict()
             raise ValueError("Device config sync status not found")
+
+        # Checked again here, as the view's check may be stale by the time this runs.
+        block_reason = get_push_block_reason([device_config_sync_status.device])
+        if block_reason:
+            panorama_logger.log(Status.FAILURE, None, "branch check", block_reason)
+            self.job.data = panorama_logger.to_sanitized_dict()
+            raise ValueError(block_reason)
 
         push_ok = device_config_sync_status.push(panorama_logger)
         self.job.data = panorama_logger.to_sanitized_dict()
@@ -113,7 +129,11 @@ class PullDeviceConfigJobRunner(JobRunner):
 
         name = "Pull Configuration from Panorama"
 
-    def run(self, *args: Any, **kwargs: Any) -> None:
+    def run(self, *args: Any, branch_id: int | None = None, **kwargs: Any) -> None:
+        with branch_context(branch_id):
+            self._pull(**kwargs)
+
+    def _pull(self, **kwargs: Any) -> None:
 
         panorama_logger = PanoramaLogger()
 
@@ -146,7 +166,19 @@ class RecomputeDeviceConfigSyncStatusJobRunner(JobRunner):
 
         name = "Recompute Device Config Sync Status"
 
-    def run(self, *args: Any, **kwargs: Any) -> None:
+    def run(self, *args: Any, branch_id: int | None = None, **kwargs: Any) -> None:
+        try:
+            context = branch_context(branch_id)
+        except BranchUnavailableError as error:
+            # Housekeeping only: a branch merged or deleted since the job was queued
+            # has nothing left to recompute.
+            self.logger.info(f"Skipping recompute: {error}")
+            return
+
+        with context:
+            self._recompute(**kwargs)
+
+    def _recompute(self, **kwargs: Any) -> None:
         device_config_sync_status_id = kwargs.get("device_config_sync_status_id")
         if not device_config_sync_status_id:
             raise ValueError("device_config_sync_status_id is required")
